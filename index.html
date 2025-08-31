@@ -1,0 +1,687 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tablero Wizard</title>
+    <link href="./dist/output.css" rel="stylesheet">
+</head>
+
+<body class="bg-white flex justify-center py-8 px-2 min-h-screen">
+    <div class="max-w-[900px] w-full">
+        <div class="relative mb-6">
+            <h1 class="text-center text-[22px] font-normal mb-1">Puntuación del Wizard</h1>
+            <p class="text-center text-[10px] mb-6">Nombre de los jugadores</p>
+
+            <!-- Botón de historial posicionado absolutamente en la esquina derecha -->
+            <button onclick="showGameHistory()"
+                class="absolute top-0 right-0 bg-gray-800 text-white px-3 py-2 rounded text-xs hover:bg-gray-900 transition-colors shadow-sm">
+                📊 Historial
+            </button>
+        </div>
+
+        <form id="playersForm" class="flex flex-wrap justify-center gap-4 mb-6">
+            <input type="text" maxlength="50" placeholder="Jugador 1" name="player" required
+                class="border border-black rounded px-2 py-1 w-[180px] text-[12px]" />
+            <input type="text" maxlength="50" placeholder="Jugador 2" name="player" required
+                class="border border-black rounded px-2 py-1 w-[180px] text-[12px]" />
+            <input type="text" maxlength="50" placeholder="Jugador 3" name="player" required
+                class="border border-black rounded px-2 py-1 w-[180px] text-[12px]" />
+            <input type="text" maxlength="50" placeholder="Jugador 4" name="player"
+                class="border border-black rounded px-2 py-1 w-[180px] text-[12px]" />
+            <input type="text" maxlength="50" placeholder="Jugador 5" name="player"
+                class="border border-black rounded px-2 py-1 w-[180px] text-[12px]" />
+            <input type="text" maxlength="50" placeholder="Jugador 6" name="player"
+                class="border border-black rounded px-2 py-1 w-[180px] text-[12px]" />
+            <button type="submit" class="bg-black text-white px-4 py-1 rounded text-[14px] self-center">
+                Genera tu tablero
+            </button>
+        </form>
+
+        <div id="boardContainer" class="overflow-x-auto"></div>
+
+        <!-- Modal de Felicitaciones -->
+        <div id="winnerModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+            <div class="bg-white p-8 rounded-lg shadow-lg text-center max-w-md mx-4">
+                <div id="modalIcon" class="text-6xl mb-4">🏆</div>
+                <h2 id="modalTitle" class="text-2xl font-bold text-black mb-4">¡Felicidades!</h2>
+                <p id="winnerMessage" class="text-lg text-black mb-6"></p>
+                <div class="flex gap-3 justify-center">
+                    <button onclick="closeWinnerModal()"
+                        class="bg-black text-white px-6 py-2 rounded text-lg hover:bg-gray-800 transition-colors">
+                        ¡Gracias!
+                    </button>
+                    <button onclick="showGameHistory()"
+                        class="bg-blue-600 text-white px-6 py-2 rounded text-lg hover:bg-blue-700 transition-colors">
+                        Ver Historial
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal del Historial -->
+        <div id="historyModal"
+            class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+            <div class="bg-white p-8 rounded-lg shadow-lg text-center max-w-4xl mx-4 max-h-[80vh] overflow-y-auto">
+                <div class="text-4xl mb-4">📊</div>
+                <h2 class="text-2xl font-bold text-black mb-6">Historial de Partidas</h2>
+
+                <!-- Estadísticas -->
+                <div id="statsContainer" class="mb-6 p-4 bg-gray-100 rounded-lg">
+                    <h3 class="text-lg font-semibold mb-3">Estadísticas Generales</h3>
+                    <div id="statsContent" class="text-sm"></div>
+                </div>
+
+                <!-- Lista de partidas -->
+                <div id="historyContainer" class="mb-6">
+                    <h3 class="text-lg font-semibold mb-3">Partidas Jugadas</h3>
+                    <div id="historyContent" class="text-sm"></div>
+                </div>
+
+                <!-- Botones de exportar/importar -->
+                <div class="flex gap-3 justify-center mb-4">
+                    <button onclick="exportGameHistory()"
+                        class="bg-green-600 text-white px-4 py-2 rounded text-sm hover:bg-green-700 transition-colors">
+                        📤 Exportar JSON
+                    </button>
+                    <button onclick="importGameHistory()"
+                        class="bg-blue-600 text-white px-4 py-2 rounded text-sm hover:bg-blue-700 transition-colors">
+                        📥 Importar JSON
+                    </button>
+                </div>
+
+                <button onclick="closeHistoryModal()"
+                    class="bg-black text-white px-6 py-2 rounded text-lg hover:bg-gray-800 transition-colors">
+                    Cerrar
+                </button>
+            </div>
+        </div>
+
+        <!-- Input oculto para importar archivos JSON -->
+        <input type="file" id="jsonFileInput" accept=".json" style="display: none;" onchange="handleFileImport(event)">
+
+        <div class="mt-6 text-right pr-10">
+            <p class="text-[18px] font-bold">WIZARD</p>
+            <p class="text-[12px] font-semibold tracking-widest">Juego de cartas</p>
+        </div>
+    </div>
+
+    <script>
+        const playersForm = document.getElementById('playersForm');
+        const boardContainer = document.getElementById('boardContainer');
+
+        // Define el número de rondas que se jugarán dependiendo de los jugadores.
+        const rowsByPlayers = {
+            3: 20,
+            4: 15,
+            5: 12,
+            6: 10,
+        };
+
+        playersForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            // Obtener todos los inputs de jugadores y filtrar valores no vacíos
+            const inputs = Array.from(playersForm.querySelectorAll('input[name="player"]'));
+            const players = inputs
+                .map((input) => input.value.trim())
+                .filter((val) => val.length > 0);
+
+            if (players.length < 3 || players.length > 6) {
+                alert('Por favor ingresa entre 3 y 6 nombres de jugadores.');
+                return;
+            }
+
+            // Validar longitud máxima de 50 caracteres (ya limitado por maxlength pero verificar doblemente)
+            for (const p of players) {
+                if (p.length > 50) {
+                    alert('Los nombres de jugadores deben tener 50 caracteres o menos.');
+                    return;
+                }
+            }
+
+            generateBoard(players);
+        });
+
+        function generateBoard(players) {
+            const playerCount = players.length;
+            const rows = rowsByPlayers[playerCount];
+
+            // Limpiar tablero anterior
+            boardContainer.innerHTML = '';
+
+            // Crear tabla
+            const table = document.createElement('table');
+            table.className = 'table-fixed border-collapse border border-black w-full text-[10px]';
+
+            // Crear encabezado con nombres de jugadores y etiqueta "Predicción"
+            const thead = document.createElement('thead');
+            const headRow = document.createElement('tr');
+
+            // Primera celda vacía en la esquina superior izquierda
+            const emptyTh = document.createElement('th');
+            emptyTh.className = 'border border-black w-[30px]';
+            headRow.appendChild(emptyTh);
+
+            // Para cada jugador, crear dos columnas: Puntuación y Predicción
+            players.forEach((player) => {
+                // Celda del nombre del jugador que abarca 2 columnas
+                const playerTh = document.createElement('th');
+                playerTh.className = 'border border-black text-center px-1';
+                playerTh.colSpan = 2;
+                playerTh.textContent = player;
+                headRow.appendChild(playerTh);
+            });
+
+            thead.appendChild(headRow);
+
+            // Segunda fila de encabezado: "Puntos" y "Apuesta" para cada jugador
+            const subHeadRow = document.createElement('tr');
+            // Celda vacía para la columna de números de fila
+            const emptySubTh = document.createElement('th');
+            emptySubTh.className = 'border border-black';
+            subHeadRow.appendChild(emptySubTh);
+
+            players.forEach(() => {
+                const scoreTh = document.createElement('th');
+                scoreTh.className = 'border border-black w-[30px] text-center';
+                scoreTh.textContent = 'Puntos';
+                subHeadRow.appendChild(scoreTh);
+
+                const predTh = document.createElement('th');
+                predTh.className = 'border border-black w-[20px] text-center';
+                predTh.textContent = 'Apuesta';
+                subHeadRow.appendChild(predTh);
+            });
+
+            thead.appendChild(subHeadRow);
+            table.appendChild(thead);
+
+            // Crear cuerpo de la tabla con filas e inputs
+            const tbody = document.createElement('tbody');
+
+            for (let i = 1; i <= rows; i++) {
+                const tr = document.createElement('tr');
+
+                // Celda del número de fila
+                const rowNumTd = document.createElement('td');
+                rowNumTd.className = 'border border-black text-center w-[30px]';
+                rowNumTd.textContent = i;
+                tr.appendChild(rowNumTd);
+
+                // Para cada jugador, crear dos celdas de input: puntuación y predicción
+                players.forEach((player, pIndex) => {
+                    // Celda de input de puntuación
+                    const scoreTd = document.createElement('td');
+                    scoreTd.className = 'border border-black p-0';
+
+                    const scoreInput = document.createElement('input');
+                    scoreInput.type = 'number';
+                    scoreInput.min = '0';
+                    scoreInput.className = 'w-full h-6 px-1 text-[10px] text-center border-0 outline-none';
+                    scoreInput.name = `score_${pIndex}_${i}`;
+                    scoreInput.autocomplete = 'off';
+
+                    scoreInput.addEventListener('input', () => updatePoints(pIndex));
+                    scoreTd.appendChild(scoreInput);
+                    tr.appendChild(scoreTd);
+
+                    // Celda de input de predicción (más pequeña)
+                    const predTd = document.createElement('td');
+                    predTd.className = 'border border-black p-0';
+
+                    const predInput = document.createElement('input');
+                    predInput.type = 'number';
+                    predInput.min = '0';
+                    predInput.className = 'w-full h-5 px-1 text-[9px] text-center border-0 outline-none';
+                    predInput.name = `pred_${pIndex}_${i}`;
+                    predInput.autocomplete = 'off';
+
+                    predInput.addEventListener('input', () => updatePoints(pIndex));
+                    predTd.appendChild(predInput);
+                    tr.appendChild(predTd);
+                });
+
+                tbody.appendChild(tr);
+            }
+
+            // Agregar fila de pie de página para mostrar puntos totales por jugador
+            const tfoot = document.createElement('tfoot');
+            const totalRow = document.createElement('tr');
+
+            const totalLabelTd = document.createElement('td');
+            totalLabelTd.className = 'border border-black font-bold text-center';
+            totalLabelTd.textContent = 'Total';
+            totalRow.appendChild(totalLabelTd);
+
+            players.forEach(() => {
+                // Celda de puntuación total
+                const totalScoreTd = document.createElement('td');
+                totalScoreTd.className = 'border border-black font-bold text-center text-[12px]';
+                totalScoreTd.textContent = '0';
+                totalScoreTd.setAttribute('data-total-score', '');
+                totalRow.appendChild(totalScoreTd);
+
+                // Celda vacía para la columna de predicción en el pie de página
+                const emptyTd = document.createElement('td');
+                emptyTd.className = 'border border-black bg-gray-100';
+                totalRow.appendChild(emptyTd);
+            });
+
+            tfoot.appendChild(totalRow);
+            table.appendChild(tbody);
+            table.appendChild(tfoot);
+
+            boardContainer.appendChild(table);
+        }
+
+        // Función para actualizar puntos de un jugador por índice
+        function updatePoints(playerIndex) {
+            const table = boardContainer.querySelector('table');
+            if (!table) return;
+
+            const tbody = table.querySelector('tbody');
+            const tfoot = table.querySelector('tfoot');
+            if (!tbody || !tfoot) return;
+
+            // Obtener todas las filas del cuerpo de la tabla
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+
+            let totalPoints = 0;
+
+            rows.forEach((row) => {
+                // Para cada fila, obtener inputs de puntuación y predicción para este jugador
+                // Columnas: 1 = número de fila, luego para cada jugador 2 columnas: puntuación, predicción
+                // Entonces para playerIndex, el input de puntuación está en 1 + playerIndex*2, el input de predicción en 1 + playerIndex*2 + 1
+                const scoreTd = row.children[1 + playerIndex * 2];
+                const predTd = row.children[1 + playerIndex * 2 + 1];
+                if (!scoreTd || !predTd) return;
+
+                const scoreInput = scoreTd.querySelector('input');
+                const predInput = predTd.querySelector('input');
+                if (!scoreInput || !predInput) return;
+
+                const bet = parseInt(predInput.value, 10);
+                const won = parseInt(scoreInput.value, 10);
+
+                if (isNaN(bet) || isNaN(won)) return;
+
+                if (bet === won) {
+                    totalPoints += 20 + 10 * won;
+                } else {
+                    totalPoints -= 10 * Math.abs(bet - won);
+                }
+            });
+
+            // Actualizar celda de puntos totales en el pie de página para este jugador
+            const totalScoreTd = tfoot.querySelectorAll('td[data-total-score]')[playerIndex];
+            if (totalScoreTd) {
+                totalScoreTd.textContent = totalPoints;
+            }
+
+            // Verificar si todas las rondas están completadas y mostrar ganador
+            checkForGameEnd();
+        }
+
+        // Función para verificar si el juego ha terminado
+        function checkForGameEnd() {
+            const table = boardContainer.querySelector('table');
+            if (!table) return;
+
+            const tbody = table.querySelector('tbody');
+            const tfoot = table.querySelector('tfoot');
+            if (!tbody || !tfoot) return;
+
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            const playerCount = rows[0].children.length / 2; // Cada jugador tiene 2 columnas (puntuación + predicción)
+
+            // Verificar si todos los inputs de la última fila están llenos
+            const lastRow = rows[rows.length - 1];
+            let allLastRowFilled = true;
+
+            for (let i = 1; i < lastRow.children.length; i += 2) { // Verificar solo inputs de puntuación
+                const scoreInput = lastRow.children[i].querySelector('input');
+                if (!scoreInput || scoreInput.value.trim() === '') {
+                    allLastRowFilled = false;
+                    break;
+                }
+            }
+
+            if (allLastRowFilled) {
+                // El juego ha terminado, encontrar el ganador
+                setTimeout(() => {
+                    showWinner();
+                }, 500); // Pequeño retraso para asegurar que todos los cálculos estén completos
+            }
+        }
+
+        // Función para mostrar el ganador
+        function showWinner() {
+            const table = boardContainer.querySelector('table');
+            if (!table) return;
+
+            const tfoot = table.querySelector('tfoot');
+            if (!tfoot) return;
+
+            const totalScoreCells = tfoot.querySelectorAll('td[data-total-score]');
+            let maxPoints = -Infinity;
+            let winnerIndex = 0;
+            let tiedPlayers = [];
+
+            // Encontrar el jugador con la puntuación más alta y verificar empates
+            totalScoreCells.forEach((cell, index) => {
+                const points = parseInt(cell.textContent, 10);
+                if (points > maxPoints) {
+                    maxPoints = points;
+                    winnerIndex = index;
+                    tiedPlayers = [index]; // Reiniciar jugadores empatados
+                } else if (points === maxPoints) {
+                    tiedPlayers.push(index); // Agregar a jugadores empatados
+                }
+            });
+
+            // Verificar si hay empate
+            if (tiedPlayers.length > 1) {
+                // ¡Hay empate!
+                showTieMessage();
+            } else {
+                // Ganador único
+                showSingleWinner(winnerIndex);
+            }
+        }
+
+        // Función para mostrar ganador único
+        function showSingleWinner(winnerIndex) {
+            const table = boardContainer.querySelector('table');
+            if (!table) return;
+
+            const thead = table.querySelector('thead');
+            const playerNameCell = thead.querySelector('tr').children[winnerIndex + 1]; // +1 porque la primera celda está vacía
+            const winnerName = playerNameCell.textContent;
+
+            // Obtener lista de jugadores y puntuación del ganador
+            const players = Array.from(thead.querySelector('tr').children).slice(1).map(th => th.textContent);
+            const winnerPoints = parseInt(document.querySelectorAll('td[data-total-score]')[winnerIndex].textContent, 10);
+
+            // Guardar partida en el historial
+            saveGameToHistory(players, winnerName, winnerPoints, false);
+
+            // Actualizar elementos del modal para ganador único
+            const modalIcon = document.getElementById('modalIcon');
+            const modalTitle = document.getElementById('modalTitle');
+            const winnerMessage = document.getElementById('winnerMessage');
+
+            modalIcon.textContent = '🏆';
+            modalTitle.textContent = '¡Felicidades!';
+            winnerMessage.innerHTML = `¡${winnerName}, tu ganaste esta ronda, eres el Wizard máximo!`;
+
+            // Mostrar el modal
+            const winnerModal = document.getElementById('winnerModal');
+            winnerModal.classList.remove('hidden');
+        }
+
+        // Función para mostrar mensaje de empate
+        function showTieMessage() {
+            // Obtener lista de jugadores
+            const table = boardContainer.querySelector('table');
+            const thead = table.querySelector('thead');
+            const players = Array.from(thead.querySelector('tr').children).slice(1).map(th => th.textContent);
+
+            // Guardar partida en el historial como empate
+            saveGameToHistory(players, "Empate", 0, true);
+
+            // Actualizar elementos del modal para empate
+            const modalIcon = document.getElementById('modalIcon');
+            const modalTitle = document.getElementById('modalTitle');
+            const winnerMessage = document.getElementById('winnerMessage');
+
+            modalIcon.textContent = '🎲';
+            modalTitle.textContent = '¡Empate!';
+            winnerMessage.innerHTML = `¡Oh, ustedes son la elite de los Wizard! 🎲<br><br>Si quieren saber quien es el ganador lancen una moneda al aire o juguen piedra papel o tijera.<br><br>Buena suerte! ✨`;
+
+            // Mostrar el modal
+            const winnerModal = document.getElementById('winnerModal');
+            winnerModal.classList.remove('hidden');
+        }
+
+        // Función para cerrar el modal del ganador
+        function closeWinnerModal() {
+            const winnerModal = document.getElementById('winnerModal');
+            winnerModal.classList.add('hidden');
+        }
+
+        // ===== SISTEMA DE HISTORIAL =====
+
+        // Función para guardar partida en el historial
+        function saveGameToHistory(players, winnerName, winnerPoints, isTie) {
+            const gameHistory = JSON.parse(localStorage.getItem('wizardGameHistory') || '{"partidas": []}');
+
+            const now = new Date();
+            const gameData = {
+                id: now.getTime().toString(),
+                fecha: now.toLocaleDateString('es-ES'),
+                hora: now.toLocaleTimeString('es-ES'),
+                jugadores: players,
+                rondas: rowsByPlayers[players.length],
+                puntuaciones: getCurrentScores(),
+                ganador: isTie ? "Empate" : winnerName,
+                puntosGanador: winnerPoints,
+                empate: isTie
+            };
+
+            gameHistory.partidas.unshift(gameData); // Agregar al inicio
+
+            // Mantener solo las últimas 50 partidas
+            if (gameHistory.partidas.length > 50) {
+                gameHistory.partidas = gameHistory.partidas.slice(0, 50);
+            }
+
+            localStorage.setItem('wizardGameHistory', JSON.stringify(gameHistory));
+        }
+
+        // Función para obtener puntuaciones actuales
+        function getCurrentScores() {
+            const table = boardContainer.querySelector('table');
+            if (!table) return [];
+
+            const tfoot = table.querySelector('tfoot');
+            if (!tfoot) return [];
+
+            const totalScoreCells = tfoot.querySelectorAll('td[data-total-score]');
+            return Array.from(totalScoreCells).map(cell => parseInt(cell.textContent, 10) || 0);
+        }
+
+        // Función para mostrar el historial
+        function showGameHistory() {
+            const gameHistory = JSON.parse(localStorage.getItem('wizardGameHistory') || '{"partidas": []}');
+
+            displayStats(gameHistory);
+            displayHistory(gameHistory);
+
+            const historyModal = document.getElementById('historyModal');
+            historyModal.classList.remove('hidden');
+        }
+
+        // Función para mostrar estadísticas
+        function displayStats(gameHistory) {
+            const statsContent = document.getElementById('statsContent');
+
+            if (gameHistory.partidas.length === 0) {
+                statsContent.innerHTML = '<p class="text-gray-600">No hay partidas registradas</p>';
+                return;
+            }
+
+            const totalGames = gameHistory.partidas.length;
+            const totalPlayers = new Set(gameHistory.partidas.flatMap(game => game.jugadores)).size;
+
+            // Contar victorias por jugador
+            const victories = {};
+            gameHistory.partidas.forEach(game => {
+                if (!game.empate && game.ganador !== "Empate") {
+                    victories[game.ganador] = (victories[game.ganador] || 0) + 1;
+                }
+            });
+
+            // Encontrar el jugador con más victorias
+            let topPlayer = "Ninguno";
+            let maxVictories = 0;
+            Object.entries(victories).forEach(([player, wins]) => {
+                if (wins > maxVictories) {
+                    maxVictories = wins;
+                    topPlayer = player;
+                }
+            });
+
+            // Contar empates
+            const ties = gameHistory.partidas.filter(game => game.empate).length;
+
+            statsContent.innerHTML = `
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                    <div class="bg-white p-3 rounded">
+                        <div class="text-2xl font-bold text-blue-600">${totalGames}</div>
+                        <div class="text-xs text-gray-600">Partidas</div>
+                    </div>
+                    <div class="bg-white p-3 rounded">
+                        <div class="text-2xl font-bold text-green-600">${totalPlayers}</div>
+                        <div class="text-xs text-gray-600">Jugadores</div>
+                    </div>
+                    <div class="bg-white p-3 rounded">
+                        <div class="text-2xl font-bold text-purple-600">${ties}</div>
+                        <div class="text-xs text-gray-600">Empates</div>
+                    </div>
+                    <div class="bg-white p-3 rounded">
+                        <div class="text-2xl font-bold text-orange-600">${topPlayer}</div>
+                        <div class="text-xs text-gray-600">Más Victorias</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Función para mostrar historial de partidas
+        function displayHistory(gameHistory) {
+            const historyContent = document.getElementById('historyContent');
+
+            if (gameHistory.partidas.length === 0) {
+                historyContent.innerHTML = '<p class="text-gray-600">No hay partidas registradas</p>';
+                return;
+            }
+
+            const historyHTML = gameHistory.partidas.map(game => `
+                <div class="border border-gray-300 rounded-lg p-4 mb-3 text-left">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="font-semibold">
+                            ${game.empate ? '🎲 Empate' : `🏆 ${game.ganador}`}
+                        </div>
+                        <div class="text-xs text-gray-600">
+                            ${game.fecha} - ${game.hora}
+                        </div>
+                    </div>
+                    <div class="text-sm text-gray-700 mb-2">
+                        <strong>Jugadores:</strong> ${game.jugadores.join(', ')} 
+                        <span class="ml-4"><strong>Rondas:</strong> ${game.rondas}</span>
+                    </div>
+                    <div class="text-sm">
+                        <strong>Puntuaciones:</strong> ${game.jugadores.map((player, index) =>
+                `${player}: ${game.puntuaciones[index]}`
+            ).join(' | ')}
+                    </div>
+                </div>
+            `).join('');
+
+            historyContent.innerHTML = historyHTML;
+        }
+
+        // Función para cerrar el modal del historial
+        function closeHistoryModal() {
+            const historyModal = document.getElementById('historyModal');
+            historyModal.classList.add('hidden');
+        }
+
+        // ===== SISTEMA DE EXPORTAR/IMPORTAR JSON =====
+
+        // Función para exportar el historial a un archivo JSON
+        function exportGameHistory() {
+            const gameHistory = JSON.parse(localStorage.getItem('wizardGameHistory') || '{"partidas": []}');
+
+            if (gameHistory.partidas.length === 0) {
+                alert('No hay partidas para exportar. Juega algunas partidas primero.');
+                return;
+            }
+
+            // Crear nombre de archivo con fecha y hora
+            const now = new Date();
+            const dateStr = now.toISOString().slice(0, 10); // YYYY-MM-DD
+            const timeStr = now.toTimeString().slice(0, 8).replace(/:/g, '-'); // HH-MM-SS
+            const fileName = `wizard_historial_${dateStr}_${timeStr}.json`;
+
+            // Crear contenido del archivo con formato legible
+            const jsonContent = JSON.stringify(gameHistory, null, 2);
+
+            // Crear blob y descargar
+            const blob = new Blob([jsonContent], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+
+            // Limpiar URL
+            URL.revokeObjectURL(url);
+
+            alert(`✅ Historial exportado exitosamente a: ${fileName}`);
+        }
+
+        // Función para importar historial desde archivo JSON
+        function importGameHistory() {
+            document.getElementById('jsonFileInput').click();
+        }
+
+        // Función para manejar la importación del archivo
+        function handleFileImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const importedData = JSON.parse(e.target.result);
+
+                    // Validar estructura del archivo
+                    if (!importedData.partidas || !Array.isArray(importedData.partidas)) {
+                        alert('❌ El archivo no tiene el formato correcto. Debe contener un array "partidas".');
+                        return;
+                    }
+
+                    // Confirmar importación
+                    const confirmImport = confirm(
+                        `¿Estás seguro de que quieres importar ${importedData.partidas.length} partidas?\n\n` +
+                        '⚠️ ADVERTENCIA: Esto sobrescribirá tu historial actual.'
+                    );
+
+                    if (confirmImport) {
+                        // Guardar historial importado
+                        localStorage.setItem('wizardGameHistory', JSON.stringify(importedData));
+
+                        // Actualizar la vista del historial
+                        showGameHistory();
+
+                        alert(`✅ Historial importado exitosamente: ${importedData.partidas.length} partidas cargadas.`);
+                    }
+
+                } catch (error) {
+                    alert('❌ Error al leer el archivo JSON: ' + error.message);
+                }
+            };
+
+            reader.readAsText(file);
+
+            // Limpiar input para permitir importar el mismo archivo nuevamente
+            event.target.value = '';
+        }
+    </script>
+</body>
+
+</html>
